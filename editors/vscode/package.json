@@ -1,0 +1,23 @@
+{
+  "name": "gatekeeper",
+  "displayName": "Gatekeeper — 个人标准门",
+  "description": "在编辑器里把当前文本过一遍你的个人标准门（调用本地 gatekeeper CLI）。",
+  "version": "0.3.0",
+  "publisher": "LZWZH1156",
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Linters"],
+  "activationEvents": ["onCommand:gatekeeper.check"],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      { "command": "gatekeeper.check", "title": "Gatekeeper: 检查当前文本过门" }
+    ],
+    "configuration": {
+      "title": "Gatekeeper",
+      "properties": {
+        "gatekeeper.preset": { "type": "string", "default": "bunny", "description": "预设名：bunny / concise / medical_safe / resume_polish" },
+        "gatekeeper.python": { "type": "string", "default": "python", "description": "Python 可执行文件" }
+      }
+    }
+  }
+}

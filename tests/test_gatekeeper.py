@@ -177,3 +177,52 @@ def test_audit_log_records_and_summary(tmp_path):
     assert len(events) == 2 and events[0]["input_hash"] != events[1]["input_hash"]
     assert log.summary()["pass_rate"] == 0.5
     assert log.summary()["by_gate"]["bunny"]["n"] == 2
+
+
+def test_model_rule_requires_dict_prompt():
+    with pytest.raises(ValueError):
+        Rule("model", "just a string", backend="model")
+    r = Rule("model", {"prompt": "语气是否傲慢？"}, backend="model")
+    assert r.backend == "model"
+
+
+def test_gate_routes_model_backend_fail_closed_without_judge():
+    gate = Gate(rules=(Rule("contains", "喵"), Rule("model", {"prompt": "语气？"}, backend="model", name="tone")))
+    assert gate.check("你好喵").passed is False
+    assert gate.check("你好").passed is False
+
+
+def test_gate_routes_model_backend_with_fake_judge():
+    from gatekeeper.plugins import Verdict
+    gate = Gate(rules=(Rule("model", {"prompt": "语气？"}, backend="model", name="tone"),))
+    assert gate.check("礼貌文本", judge=lambda t, p: Verdict(passed=True, rule_id="tone")).passed is True
+    assert gate.check("傲慢文本", judge=lambda t, p: Verdict(passed=False, rule_id="tone")).passed is False
+
+
+def test_model_backend_judge_exception_fail_closed():
+    from gatekeeper.model_backend import evaluate_model_rule
+    rule = Rule("model", {"prompt": "x"}, backend="model")
+    def boom(text, params):
+        raise RuntimeError("ollama down")
+    assert evaluate_model_rule("text", rule, judge=boom).passed is False
+    assert evaluate_model_rule("text", rule, judge=None).passed is False
+
+
+def test_interchange_gate_result_roundtrip():
+    from gatekeeper import interchange
+    gate = Gate(rules=(Rule("contains", "喵"),))
+    ok = interchange.from_gate_result(gate.check("喵"), gate_name="bunny")
+    assert ok[0].passed is True and ok[0].verdict == "PASS"
+    bad = interchange.from_gate_result(gate.check("你好"), gate_name="bunny")
+    assert bad[0].passed is False and bad[0].verdict == "REJECT"
+    assert interchange.VerdictEnvelope.from_dict(bad[0].to_dict()).verdict == "REJECT"
+
+
+def test_interchange_medverify_verdict_and_combine():
+    from gatekeeper import interchange
+    env = interchange.from_medverify_verdict({"verdict": "SUPPORTED", "claim": "剂量 5mg", "evidence_chunk_ids": ["c1"]})
+    assert env.passed is True and env.source == "medverify"
+    env2 = interchange.from_medverify_verdict({"verdict": "CONTRADICTED", "claim": "剂量 50mg"})
+    assert env2.passed is False
+    assert interchange.combine([env, env2]) is False
+    assert interchange.combine([env]) is True

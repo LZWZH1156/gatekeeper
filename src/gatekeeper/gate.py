@@ -18,7 +18,7 @@ from typing import Callable, Mapping
 
 SEVERITIES = ("hard", "soft")
 RULE_KINDS = ("contains", "not_contains", "regex", "regex_not",
-              "min_length", "max_length", "min_count", "max_complexity")
+              "min_length", "max_length", "min_count", "max_complexity", "model")
 
 
 @dataclass(frozen=True)
@@ -50,6 +50,9 @@ class Rule:
         if self.kind == "max_complexity":
             if not isinstance(self.value, dict):
                 raise ValueError("max_complexity 的 value 必须是阈值字典")
+        if self.kind == "model":
+            if not isinstance(self.value, dict) or "prompt" not in self.value:
+                raise ValueError("model 规则的 value 必须是含 prompt 的参数字典")
         if self.kind in ("min_length", "max_length"):
             if not isinstance(self.value, int) or isinstance(self.value, bool) or self.value < 0:
                 raise ValueError(f"{self.kind} 的 value 必须是 >= 0 的整数")
@@ -135,9 +138,17 @@ class Gate:
                               backend=item.get("backend", "rule")))
         return cls(rules=tuple(rules), name=data.get("name", "gate"))
 
-    def check(self, text: str) -> GateResult:
+    def check(self, text: str, judge=None) -> GateResult:
+        """按 backend 路由：rule 走确定性求值，model 走模型后端（judge 可注入）。"""
         violations, warnings = [], []
         for rule in self.rules:
+            if rule.backend == "model":
+                from .model_backend import evaluate_model_rule
+                verdict = evaluate_model_rule(text, rule, judge=judge)
+                if not verdict.passed:
+                    v = Violation(rule=rule, detail=verdict.message or _detail(rule, text))
+                    (violations if rule.severity == "hard" else warnings).append(v)
+                continue
             if not rule.check(text):
                 v = Violation(rule=rule, detail=_detail(rule, text))
                 (violations if rule.severity == "hard" else warnings).append(v)

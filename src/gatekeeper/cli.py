@@ -12,6 +12,8 @@ import json
 import sys
 from pathlib import Path
 
+from . import audit as audit_mod
+from . import interchange
 from . import presets
 from .gate import Gate
 
@@ -27,8 +29,26 @@ def _cmd_check(args) -> int:
     gate = _load_gate(args)
     text = args.text if args.text is not None else sys.stdin.read()
     result = gate.check(text)
+    if getattr(args, "audit", None):
+        audit_mod.AuditLog(args.audit).record(gate.name, result.passed, text,
+                                              rule_ids=[v.rule.label for v in result.violations])
+    if getattr(args, "medverify", None):
+        verdicts = json.loads(Path(args.medverify).read_text(encoding="utf-8"))
+        envelopes = interchange.from_gate_result(result, gate_name=gate.name)
+        envelopes += [interchange.from_medverify_verdict(v) for v in verdicts]
+        combined = interchange.combine(envelopes)
+        print(json.dumps({"gate": result.to_dict(), "combined_passed": combined,
+                          "envelopes": [e.to_dict() for e in envelopes]},
+                         ensure_ascii=False, indent=2))
+        return 0 if combined else 1
     print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2))
     return 0 if result.passed else 1
+
+
+
+def _cmd_audit(args) -> int:
+    print(json.dumps(audit_mod.AuditLog(args.path).summary(), ensure_ascii=False, indent=2))
+    return 0
 
 
 def _cmd_presets(args) -> int:
@@ -61,7 +81,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--preset", default=None, help="预设名：bunny / medical_safe / resume_polish")
     p.add_argument("--config", default=None, help="JSON 配置文件（优先于 --preset）")
     p.add_argument("--text", default=None, help="待检查文本；缺省读 stdin")
+    p.add_argument("--audit", default=None, help="审计日志 JSONL 路径")
+    p.add_argument("--medverify", default=None, help="medverify 四态判定 JSON 文件（与本地门合并判定）")
     p.set_defaults(func=_cmd_check)
+
+    p = sub.add_parser("audit", help="查看审计日志放行率统计")
+    p.add_argument("path", nargs="?", default="gatekeeper_audit.jsonl")
+    p.set_defaults(func=_cmd_audit)
 
     p = sub.add_parser("presets", help="列出内置预设")
     p.set_defaults(func=_cmd_presets)

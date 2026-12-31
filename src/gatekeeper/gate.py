@@ -11,8 +11,10 @@
 """
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Callable, Mapping
 
 
@@ -124,6 +126,21 @@ class Gate:
     def __post_init__(self) -> None:
         if not self.rules:
             raise ValueError("Gate 至少需要一条规则")
+
+    @classmethod
+    def from_file(cls, path) -> "Gate":
+        """从 JSON 配置文件加载门（热加载的基础）。"""
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        gate = cls.from_dict(data)
+        gate._source_path = Path(path)
+        return gate
+
+    def reload(self) -> "Gate":
+        """热加载：重新读源配置文件，返回新门实例（旧实例不变）。"""
+        source = getattr(self, "_source_path", None)
+        if source is None:
+            raise ValueError("该 Gate 不是从文件加载的，无法热加载")
+        return type(self).from_file(source)
 
     @classmethod
     def from_dict(cls, data: Mapping) -> "Gate":

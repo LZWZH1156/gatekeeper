@@ -226,3 +226,35 @@ def test_interchange_medverify_verdict_and_combine():
     assert env2.passed is False
     assert interchange.combine([env, env2]) is False
     assert interchange.combine([env]) is True
+
+
+def test_gate_from_file_and_reload(tmp_path):
+    import json
+    from gatekeeper.gate import Gate
+    p = tmp_path / "g.json"
+    p.write_text(json.dumps({"name": "g1", "rules": [{"kind": "contains", "value": "喵"}]}), encoding="utf-8")
+    gate = Gate.from_file(p)
+    assert gate.check("喵").passed is True
+    p.write_text(json.dumps({"name": "g2", "rules": [{"kind": "contains", "value": "喵喵"}]}), encoding="utf-8")
+    reloaded = gate.reload()
+    assert reloaded.name == "g2" and reloaded.check("喵").passed is False
+    assert gate.check("喵").passed is True
+
+
+def test_cli_check_with_audit_and_audit_command(tmp_path, capsys):
+    from gatekeeper.cli import main
+    log = str(tmp_path / "audit.jsonl")
+    assert main(["check", "--preset", "bunny", "--text", "你好喵喵", "--audit", log]) == 0
+    assert main(["check", "--preset", "bunny", "--text", "你好", "--audit", log]) == 1
+    assert main(["audit", log]) == 0
+    assert '"pass_rate": 0.5' in capsys.readouterr().out
+
+
+def test_cli_check_with_medverify_json(tmp_path):
+    import json
+    from gatekeeper.cli import main
+    mv = tmp_path / "mv.json"
+    mv.write_text(json.dumps([{"verdict": "SUPPORTED", "claim": "剂量 5mg"}]), encoding="utf-8")
+    assert main(["check", "--preset", "bunny", "--text", "你好喵喵", "--medverify", str(mv)]) == 0
+    mv.write_text(json.dumps([{"verdict": "CONTRADICTED", "claim": "剂量 50mg"}]), encoding="utf-8")
+    assert main(["check", "--preset", "bunny", "--text", "你好喵喵", "--medverify", str(mv)]) == 1

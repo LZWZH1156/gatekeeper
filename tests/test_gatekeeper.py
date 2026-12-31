@@ -296,3 +296,34 @@ def test_gate_watcher_reloads_on_change(tmp_path):
     assert new_gate is not None and new_gate.name == "g2"
     assert watcher.reload_count == 1
     assert watcher.poll() is None
+
+
+def test_gate_compose_unions_rules():
+    from gatekeeper.gate import Gate
+    composed = Gate.compose([presets.bunny_gate(), presets.concise_gate()], name="combo")
+    assert composed.name == "combo"
+    assert len(composed.rules) == 6
+    assert composed.check("你好喵喵").passed is True
+    assert composed.check("你好").passed is False
+    with pytest.raises(ValueError):
+        Gate.compose([])
+
+
+def test_gate_from_dict_extends_preset():
+    from gatekeeper.gate import Gate
+    gate = Gate.from_dict({"name": "mine", "extends": ["bunny"], "rules": [{"kind": "min_length", "value": 5}]})
+    assert len(gate.rules) == 4
+    assert gate.check("你好喵喵").passed is False  # 4 个字 < 5
+    assert gate.check("你好喵喵喵").passed is True
+
+
+def test_linked_pipeline_example(tmp_path, capsys):
+    import subprocess, sys
+    here = tmp_path / "run"
+    here.mkdir()
+    repo_root = __import__("pathlib").Path(__file__).resolve().parents[1]
+    result = subprocess.run([sys.executable, str(repo_root / "examples" / "linked_pipeline.py")],
+                            capture_output=True, text=True, encoding="utf-8", cwd=str(repo_root))
+    assert result.returncode == 0
+    assert "CONTRADICTED" in result.stdout
+    assert "False" in result.stdout

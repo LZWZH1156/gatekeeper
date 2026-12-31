@@ -143,8 +143,22 @@ class Gate:
         return type(self).from_file(source)
 
     @classmethod
+    def compose(cls, gates: list["Gate"], name: str = "composed") -> "Gate":
+        """组合多道门：规则并集，任一门拦截即整体拦截。"""
+        if not gates:
+            raise ValueError("compose 至少需要一道门")
+        rules: list[Rule] = []
+        for g in gates:
+            rules.extend(g.rules)
+        return cls(rules=tuple(rules), name=name)
+
+    @classmethod
     def from_dict(cls, data: Mapping) -> "Gate":
         rules = []
+        # extends：继承预设/父配置的规则，再叠加本配置规则
+        for parent in data.get("extends", []):
+            from . import presets as _presets
+            rules.extend(_presets.get_preset(parent).rules)
         for item in data.get("rules", []):
             rules.append(Rule(kind=item["kind"], value=item["value"],
                               severity=item.get("severity", "hard"),

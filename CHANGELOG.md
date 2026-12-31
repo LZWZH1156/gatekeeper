@@ -1,3 +1,10 @@
+## [0.6.0] - 2026-12-31
+
+- **规则组合与继承**：Gate.compose 合并多道门；配置支持 extends 继承预设规则。
+- **双向联动示例**：examples/linked_pipeline.py 演示事实门（medverify 四态判定 JSON）+ 风格门合并判定。
+- **文档站脚手架**：docs-site/ 静态首页 + GitHub Pages 发布工作流。
+- 版本升至 0.6.0，测试增至 36 个（全部通过）。
+
 ## [0.5.0] - 2026-12-31
 
 - **PyPI 发布准备**：pyproject 元数据完善（readme / classifiers / URLs / license 表达式），`python -m build` + `twine check` 全部通过。

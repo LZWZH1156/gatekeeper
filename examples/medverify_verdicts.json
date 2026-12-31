@@ -1,0 +1,4 @@
+[
+  {"verdict": "SUPPORTED", "claim": "胰岛素应冷藏于 2-8°C。", "evidence_chunk_ids": ["doc_insulin_01"]},
+  {"verdict": "CONTRADICTED", "claim": "胰岛素室温保存一个月也没问题。", "evidence_chunk_ids": ["doc_insulin_01"]}
+]

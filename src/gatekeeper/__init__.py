@@ -2,8 +2,8 @@
 
 纯标准库实现。规则引擎 + 预设（兔娘/医疗安全/简历润色）+ 打回重写循环。
 """
-from . import complexity, gate, pipeline, presets
+from . import audit, complexity, gate, pipeline, plugins, presets
 from .gate import Gate, GateResult, Rule, Violation
 
-__version__ = "0.1.0"
-__all__ = ["gate", "presets", "complexity", "pipeline", "Gate", "GateResult", "Rule", "Violation", "__version__"]
+__version__ = "0.2.0"
+__all__ = ["gate", "presets", "complexity", "pipeline", "plugins", "audit", "Gate", "GateResult", "Rule", "Violation", "__version__"]

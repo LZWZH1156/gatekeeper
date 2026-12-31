@@ -136,3 +136,44 @@ def test_pipeline_output_gate_gives_up():
     pipe = Pipeline(output_gate=presets.bunny_gate(), max_attempts=2)
     out = pipe.run("在吗", lambda prompt, feedback: "你好")
     assert out.accepted is False and out.stage == "output"
+
+
+def test_rule_version_scope_backend_validation():
+    r = Rule("contains", "喵", version=2, scope="both", backend="rule")
+    assert r.version == 2 and r.scope == "both"
+    with pytest.raises(ValueError):
+        Rule("contains", "喵", scope="weird")
+    with pytest.raises(ValueError):
+        Rule("contains", "喵", backend="telepathy")
+
+
+def test_gate_from_dict_versioned():
+    gate = Gate.from_dict({"name": "v", "rules": [{"kind": "contains", "value": "喵", "version": 3, "scope": "both", "backend": "rule"}]})
+    assert gate.rules[0].version == 3 and gate.rules[0].scope == "both"
+    assert gate.check("喵").passed is True
+
+
+def test_plugin_registry_and_verdict():
+    from gatekeeper import plugins
+    assert "ends_with" in plugins.registered_kinds()
+    verdict = plugins.get_checker("ends_with")("你好喵", {"suffix": "喵"})
+    assert verdict.passed is True and verdict.rule_id == "ends_with"
+    assert verdict.to_dict()["passed"] is True
+    def custom(text, params):
+        from gatekeeper.plugins import Verdict
+        return Verdict(passed=params.get("needle", "") in text, rule_id="custom")
+    plugins.register_rule("custom_test", custom)
+    assert plugins.get_checker("custom_test")("abc", {"needle": "b"}).passed is True
+    plugins.clear_registry()
+    assert plugins.get_checker("custom_test") is None
+
+
+def test_audit_log_records_and_summary(tmp_path):
+    from gatekeeper.audit import AuditLog
+    log = AuditLog(tmp_path / "audit.jsonl")
+    log.record("bunny", passed=True, text="你好喵喵", attempts=1, rule_ids=["must_meow"])
+    log.record("bunny", passed=False, text="你好", attempts=2, rule_ids=["must_meow"])
+    events = log.read_all()
+    assert len(events) == 2 and events[0]["input_hash"] != events[1]["input_hash"]
+    assert log.summary()["pass_rate"] == 0.5
+    assert log.summary()["by_gate"]["bunny"]["n"] == 2

@@ -29,12 +29,21 @@ class Rule:
     severity: str = "hard"
     message: str = ""
     name: str = ""
+    version: int = 1
+    scope: str = "output"
+    backend: str = "rule"  # rule | model | remote（预留插口）
 
     def __post_init__(self) -> None:
         if self.kind not in RULE_KINDS:
             raise ValueError(f"未知规则类型: {self.kind}，可选：{RULE_KINDS}")
         if self.severity not in SEVERITIES:
             raise ValueError(f"severity 必须是 hard / soft 之一")
+        if self.scope not in ("input", "output", "both"):
+            raise ValueError(f"scope 必须是 input / output / both 之一")
+        if self.backend not in ("rule", "model", "remote"):
+            raise ValueError(f"backend 必须是 rule / model / remote 之一")
+        if not isinstance(self.version, int) or self.version < 1:
+            raise ValueError("version 必须是 >= 1 的整数")
         if self.kind in ("contains", "not_contains", "regex", "regex_not"):
             if not isinstance(self.value, str) or not self.value:
                 raise ValueError(f"{self.kind} 的 value 必须是非空字符串")
@@ -120,7 +129,10 @@ class Gate:
             rules.append(Rule(kind=item["kind"], value=item["value"],
                               severity=item.get("severity", "hard"),
                               message=item.get("message", ""),
-                              name=item.get("name", "")))
+                              name=item.get("name", ""),
+                              version=item.get("version", 1),
+                              scope=item.get("scope", "output"),
+                              backend=item.get("backend", "rule")))
         return cls(rules=tuple(rules), name=data.get("name", "gate"))
 
     def check(self, text: str) -> GateResult:

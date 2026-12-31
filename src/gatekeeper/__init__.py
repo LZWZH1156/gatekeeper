@@ -5,5 +5,5 @@
 from . import audit, complexity, gate, interchange, model_backend, pipeline, plugins, presets
 from .gate import Gate, GateResult, Rule, Violation
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 __all__ = ["gate", "presets", "complexity", "pipeline", "plugins", "audit", "interchange", "model_backend", "Gate", "GateResult", "Rule", "Violation", "__version__"]

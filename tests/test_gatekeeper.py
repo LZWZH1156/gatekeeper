@@ -1,0 +1,138 @@
+import json
+
+import pytest
+
+from gatekeeper import Gate, Rule, presets
+from gatekeeper.gate import Violation
+
+
+def test_contains_rule():
+    r = Rule("contains", "喵")
+    assert r.check("你好喵") is True
+    assert r.check("你好") is False
+
+
+def test_min_count_rule():
+    r = Rule("min_count", ["喵", 2])
+    assert r.check("喵喵") is True
+    assert r.check("喵") is False
+
+
+def test_regex_and_length_rules():
+    assert Rule("regex", r"^# ").check("# 标题") is True
+    assert Rule("regex_not", r"一定").check("可能") is True
+    assert Rule("min_length", 3).check("ab") is False
+    assert Rule("max_length", 3).check("abcd") is False
+
+
+def test_rule_validation():
+    with pytest.raises(ValueError):
+        Rule("bogus", "x")
+    with pytest.raises(ValueError):
+        Rule("min_count", ["喵", 0])
+    with pytest.raises(ValueError):
+        Rule("contains", "")
+
+
+def test_gate_hard_blocks_soft_warns():
+    gate = Gate(rules=(Rule("contains", "喵", severity="hard"),
+                       Rule("min_length", 100, severity="soft")))
+    res = gate.check("你好")
+    assert res.passed is False and len(res.violations) == 1
+    res2 = gate.check("你好喵")
+    assert res2.passed is True and len(res2.warnings) == 1
+
+
+def test_enforce_retries_until_pass():
+    gate = presets.bunny_gate()
+    outputs = iter(["你好", "你好喵", "你好喵喵，我来啦喵"])
+    out = gate.enforce(lambda feedback: next(outputs), max_attempts=3)
+    assert out["passed"] is True and out["attempts"] == 3
+    assert out["history"][0]["passed"] is False
+
+
+def test_enforce_gives_up_after_max_attempts():
+    gate = presets.bunny_gate()
+    out = gate.enforce(lambda feedback: "你好", max_attempts=2)
+    assert out["passed"] is False and out["attempts"] == 2
+
+
+def test_enforce_feedback_includes_rule_messages():
+    gate = presets.bunny_gate()
+    seen = []
+    def gen(feedback):
+        seen.append(list(feedback))
+        return "你好喵喵喵" if feedback else "你好"
+    out = gate.enforce(gen, max_attempts=2)
+    assert out["passed"] is True
+    assert any("喵" in f for f in seen[1])
+
+
+def test_presets():
+    assert presets.list_presets() == ["bunny", "concise", "medical_safe", "resume_polish"]
+    assert presets.bunny_gate().check("你好喵喵").passed is True
+    assert presets.medical_safe_gate().check("一定能治好").passed is False
+    assert presets.resume_polish_gate().check("熟练掌握 Python").passed is False
+    with pytest.raises(ValueError):
+        presets.get_preset("nope")
+
+
+def test_gate_from_dict_and_config_roundtrip(tmp_path):
+    p = tmp_path / "bunny.json"
+    p.write_text(json.dumps({"name": "bunny", "rules": [
+        {"kind": "contains", "value": "喵"},
+        {"kind": "min_count", "value": ["喵", 2]}]}, ensure_ascii=False), encoding="utf-8")
+    gate = Gate.from_dict(json.loads(p.read_text(encoding="utf-8")))
+    assert gate.name == "bunny"
+    assert gate.check("喵喵").passed is True
+    assert gate.check("喵").passed is False
+
+
+def test_cli_check_exit_codes(capsys):
+    from gatekeeper.cli import main
+    assert main(["check", "--preset", "bunny", "--text", "你好喵喵"]) == 0
+    assert main(["check", "--preset", "bunny", "--text", "你好"]) == 1
+
+
+def test_cli_demo_and_presets(capsys):
+    from gatekeeper.cli import main
+    assert main(["demo", "--preset", "bunny"]) == 0
+    assert main(["presets"]) == 0
+    assert "bunny" in capsys.readouterr().out
+
+
+def test_complexity_measure_and_threshold():
+    from gatekeeper.complexity import measure_complexity, is_too_complex
+    m = measure_complexity("你好。世界！")
+    assert m["chars"] == 6 and m["sentences"] == 2
+    assert is_too_complex("x" * 2100)[0] is True
+    assert is_too_complex("短句。")[0] is False
+
+
+def test_max_complexity_rule():
+    gate = presets.concise_gate()
+    assert gate.check("短句。").passed is True
+    assert gate.check("x" * 600).passed is False
+
+
+def test_pipeline_blocks_too_complex_input():
+    from gatekeeper.pipeline import Pipeline
+    pipe = Pipeline(output_gate=presets.bunny_gate(), max_chars=50)
+    out = pipe.run("x" * 100, lambda prompt, feedback: "你好喵喵")
+    assert out.accepted is False and out.stage == "input"
+
+
+def test_pipeline_output_gate_retries():
+    from gatekeeper.pipeline import Pipeline
+    pipe = Pipeline(output_gate=presets.bunny_gate(), max_attempts=3)
+    outputs = iter(["你好", "你好喵喵，我来啦喵"])
+    out = pipe.run("在吗", lambda prompt, feedback: next(outputs))
+    assert out.accepted is True and out.attempts == 2
+    assert out.stage == "done"
+
+
+def test_pipeline_output_gate_gives_up():
+    from gatekeeper.pipeline import Pipeline
+    pipe = Pipeline(output_gate=presets.bunny_gate(), max_attempts=2)
+    out = pipe.run("在吗", lambda prompt, feedback: "你好")
+    assert out.accepted is False and out.stage == "output"

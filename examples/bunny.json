@@ -1,0 +1,8 @@
+{
+  "name": "bunny",
+  "rules": [
+    {"kind": "contains", "value": "喵", "name": "must_meow", "message": "说话不带「喵」，滚回去重写"},
+    {"kind": "min_count", "value": ["喵", 2], "name": "meow_twice", "message": "「喵」至少出现两次"},
+    {"kind": "min_length", "value": 10, "severity": "soft", "name": "not_too_short", "message": "回答太短了"}
+  ]
+}

@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gatekeeper"
+version = "0.1.0"
+description = "个人标准门：输出先过门，符合你的标准才放行，不符合打回重写（零依赖）"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "王子浩", email = "13910241156@qq.com" }]
+keywords = ["gate", "guardrail", "prompt-guard", "output-check", "llm"]
+
+[project.scripts]
+gatekeeper = "gatekeeper.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -47,7 +47,12 @@ def _cmd_check(args) -> int:
 
 
 def _cmd_audit(args) -> int:
-    print(json.dumps(audit_mod.AuditLog(args.path).summary(), ensure_ascii=False, indent=2))
+    log = audit_mod.AuditLog(args.path)
+    if getattr(args, "csv", None):
+        out = log.export_csv(args.csv, gate=getattr(args, "gate", None), since=getattr(args, "since", None))
+        print(f"已导出 {out}")
+        return 0
+    print(json.dumps(log.summary(gate=getattr(args, "gate", None), since=getattr(args, "since", None)), ensure_ascii=False, indent=2))
     return 0
 
 
@@ -87,6 +92,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("audit", help="查看审计日志放行率统计")
     p.add_argument("path", nargs="?", default="gatekeeper_audit.jsonl")
+    p.add_argument("--gate", default=None, help="只看某个门")
+    p.add_argument("--since", default=None, help="只看该 ISO 时间之后")
+    p.add_argument("--csv", default=None, help="导出 CSV 到该路径")
     p.set_defaults(func=_cmd_audit)
 
     p = sub.add_parser("presets", help="列出内置预设")

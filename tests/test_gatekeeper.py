@@ -258,3 +258,41 @@ def test_cli_check_with_medverify_json(tmp_path):
     assert main(["check", "--preset", "bunny", "--text", "你好喵喵", "--medverify", str(mv)]) == 0
     mv.write_text(json.dumps([{"verdict": "CONTRADICTED", "claim": "剂量 50mg"}]), encoding="utf-8")
     assert main(["check", "--preset", "bunny", "--text", "你好喵喵", "--medverify", str(mv)]) == 1
+
+
+def test_audit_filter_and_export_csv(tmp_path):
+    from gatekeeper.audit import AuditLog
+    log = AuditLog(tmp_path / "a.jsonl")
+    log.record("bunny", True, "喵喵", rule_ids=["must_meow"])
+    log.record("concise", False, "长文本", rule_ids=["not_too_long"])
+    assert len(log.filter(gate="bunny")) == 1
+    assert log.summary(gate="concise")["pass_rate"] == 0.0
+    out = log.export_csv(tmp_path / "export.csv", gate="bunny")
+    lines = out.read_text(encoding="utf-8").splitlines()
+    assert lines[0].startswith("ts,gate,passed")
+    assert "bunny" in lines[1] and "concise" not in "".join(lines)
+
+
+def test_audit_cli_csv_and_gate_filter(tmp_path, capsys):
+    from gatekeeper.cli import main
+    log = str(tmp_path / "a.jsonl")
+    assert main(["check", "--preset", "bunny", "--text", "你好喵喵", "--audit", log]) == 0
+    assert main(["audit", log, "--csv", str(tmp_path / "e.csv")]) == 0
+    assert (tmp_path / "e.csv").exists()
+    assert main(["audit", log, "--gate", "bunny"]) == 0
+    assert '"pass_rate": 1.0' in capsys.readouterr().out
+
+
+def test_gate_watcher_reloads_on_change(tmp_path):
+    import json, time
+    from gatekeeper.watch import GateWatcher
+    p = tmp_path / "g.json"
+    p.write_text(json.dumps({"name": "g1", "rules": [{"kind": "contains", "value": "喵"}]}), encoding="utf-8")
+    watcher = GateWatcher(p)
+    assert watcher.poll() is None
+    time.sleep(0.01)
+    p.write_text(json.dumps({"name": "g2", "rules": [{"kind": "contains", "value": "喵喵"}]}), encoding="utf-8")
+    new_gate = watcher.poll()
+    assert new_gate is not None and new_gate.name == "g2"
+    assert watcher.reload_count == 1
+    assert watcher.poll() is None

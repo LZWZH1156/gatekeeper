@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
 from datetime import datetime, timezone
@@ -43,8 +44,29 @@ class AuditLog:
             return []
         return [json.loads(line) for line in self.path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
-    def summary(self) -> dict:
+    def filter(self, gate: str | None = None, since: str | None = None) -> list[dict]:
+        """按门名与时间（ISO 字符串前缀）过滤事件。"""
         events = self.read_all()
+        if gate:
+            events = [e for e in events if e.get("gate") == gate]
+        if since:
+            events = [e for e in events if str(e.get("ts", "")) >= since]
+        return events
+
+    def export_csv(self, path, gate: str | None = None, since: str | None = None) -> Path:
+        """导出审计事件为 CSV（字段：ts, gate, passed, attempts, rule_ids, backend, input_hash）。"""
+        events = self.filter(gate=gate, since=since)
+        out = Path(path)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with out.open("w", newline="", encoding="utf-8") as fh:
+            writer = csv.DictWriter(fh, fieldnames=["ts", "gate", "passed", "attempts", "rule_ids", "backend", "input_hash"])
+            writer.writeheader()
+            for e in events:
+                writer.writerow({k: e.get(k, "") for k in writer.fieldnames})
+        return out
+
+    def summary(self, gate: str | None = None, since: str | None = None) -> dict:
+        events = self.filter(gate=gate, since=since)
         if not events:
             return {"n": 0, "pass_rate": 0.0, "by_gate": {}}
         by_gate: dict[str, list[bool]] = {}

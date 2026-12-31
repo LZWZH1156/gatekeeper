@@ -1,3 +1,10 @@
+## [0.5.0] - 2026-12-31
+
+- **PyPI 发布准备**：pyproject 元数据完善（readme / classifiers / URLs / license 表达式），`python -m build` + `twine check` 全部通过。
+- **审计导出**：`AuditLog.filter` / `export_csv`；`audit` 子命令支持 `--gate`、`--since`、`--csv`。
+- **配置监听自动重载**：`watch.GateWatcher` 轮询 mtime，配置变更自动 reload。
+- 版本升至 0.5.0，测试增至 33 个（全部通过）。
+
 ## [0.4.0] - 2026-12-31
 
 - **审计接进 CLI**：`check --audit <path>` 记录判定事件；新增 `audit` 子命令查看放行率统计。

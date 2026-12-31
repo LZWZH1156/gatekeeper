@@ -1,3 +1,10 @@
+## [0.4.0] - 2026-12-31
+
+- **审计接进 CLI**：`check --audit <path>` 记录判定事件；新增 `audit` 子命令查看放行率统计。
+- **规则热加载**：`Gate.from_file()` + `reload()`，配置变更后无需重启进程。
+- **medverify JSON 联动**：`check --medverify <json>` 读取四态判定并与本地门合并判定。
+- 版本升至 0.4.0，测试增至 30 个（全部通过）。
+
 ## [0.3.0] - 2026-12-31
 
 - **模型后端插口**：ackend=model 规则经可注入 judge 判定，模型不可用时 fail-closed；本地 HTTP 客户端（stdlib urllib，Ollama 兼容）。
